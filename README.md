@@ -1,10 +1,14 @@
 # Study for Test
 
-化学・後期中間試験対策（全45問）
+後期中間試験対策：化学（授業クイズ45問・過去問131問）、人文科学Ⅱ
 
 [![学習アプリを開く](https://img.shields.io/badge/START-学習アプリを開く-344ec4?style=for-the-badge)](https://zeas0608.github.io/study_for_test/)
 
 ## [▶ 学習アプリを開く](https://zeas0608.github.io/study_for_test/)
+
+### [化学の過去問を開く](https://zeas0608.github.io/study_for_test/chemistry-past.html)
+
+過去問は選択問題28問、計算・量子数12問、長文穴埋め91問（選択式に再構成）を収録。公式解答未確認のため、推定解や曖昧な箇所は補足を参照してください。
 
 ### 機能
 - 色分けされた選択式の暗記練習・即時採点
