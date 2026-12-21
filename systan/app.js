@@ -21,7 +21,7 @@ let db=JSON.parse(localStorage.getItem(key)||'{}'),words,stats,opt,xp,days,combo
 const esc=v=>String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const btn=(name,action,cls='')=>'<button class="'+cls+'" onclick="'+action+'">'+name+'</button>', grid=s=>'<div class=grid>'+s+'</div>',bar=(n,m)=>'<progress value="'+n+'" max="'+(m||1)+'"></progress>',choose=(id,list,v)=>'<select id="'+id+'">'+list.map((x,i)=>'<option value="'+i+'" '+(i==v?'selected':'')+'>'+x+'</option>').join('')+'</select>'
 function rebuild(){
- let dict=Object.fromEntries(seed.map(w=>[w.id,w]))
+ let dict=Object.fromEntries([...coreWords,...seed].map(w=>[w.id,w]))
  stats={};days={};flags={};opt={goal:50};events=[];xp=combo=best=0
  for(let e of Object.values(db).sort((a,b)=>a.t-b.t||a.uid.localeCompare(b.uid))){
  if(e.words){for(let w of e.words)dict[w.id]=w;continue}
@@ -62,7 +62,7 @@ function home(){
  <section><div class=row><h3>出題範囲</h3>${btn(words.length+'語登録済み ＋ 取込','page(3)')}</div>
  <label>${choose('ch',chapters,opt.ch||0)} <input id=range size=17 placeholder="1-50, 120, M1-M8" value="${esc(opt.range)}"></label>
  <label>問題数 <input id=count type=number min=1 max=2207 value="${opt.count||10}" style="width:90px"> ${choose('pool',['全単語','未学習','復習期限','苦手'],0)}</label>
- <small>範囲は下のモードに適用。多義語は M 番号。</small></section><h3>トレーニング</h3>${grid(modes.map((n,i)=>btn(n,'start('+i+')',i===0?'go':'')).join(''))}`
+ <small>第1〜4章を収録。多義語は取込後に M 番号で指定。穴埋めは例文のある単語のみ。</small></section><h3>トレーニング</h3>${grid(modes.map((n,i)=>btn(n,'start('+i+')',i===0?'go':'')).join(''))}`
 }
 const shuffle=a=>{for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
 function start(mode,quick){
@@ -73,7 +73,7 @@ function start(mode,quick){
  let a=words.filter(w=>(quick||(!ch||chapter(w.id)===ch)&&(!range||ranges.some(x=>{let [l,r=l]=x.replaceAll('M','').split('-');return x.startsWith('M')===w.id.startsWith('M')&&+w.id.replace('M','')>=+l&&+w.id.replace('M','')<=+r})))&&[()=>true,w=>!stats[w.id],due,weak][pool](w)&&(mode!==7||w.phrase?.includes('___')))
  if(!a.length)return alert('対象がありません。範囲・取込データを確認してください。穴埋めには ___ 入りの例文が必要です。')
  if(!quick)save({opt:{ch,range,count}})
- q={mode,pool,a:(pool===1&&mode!==8?a:shuffle(a)).slice(0,count),i:0,right:0,retry:new Set(),xp}
+ q={mode,pool,bank:a,a:(pool===1&&mode!==8?a:shuffle(a)).slice(0,count),i:0,right:0,retry:new Set(),xp}
  question()
 }
 function speak(){
@@ -86,7 +86,16 @@ function question(){
  let w=q.w=a[i],m=q.m=mode===8?shuffle([2,3,4])[0]:mode,rev=m===1||m===3,ans=q.ans=rev?w.en:w.ja
  q.done=q.open=false;q.time=Date.now()
  let prompt=m===5||m===6?'▶ 音声を再生':m===7?esc(w.phrase)+'<br>'+esc(w.ja):esc(m===0||m===2?w.en:w.ja)
- let choices=shuffle([...new Set(words.filter(x=>x.en!==w.en&&x.ja!==w.ja).map(x=>rev?x.en:x.ja))]).slice(0,3)
+ if(m===4 && words.some(x=>x.id!==w.id&&x.ja===w.ja)){
+ let hint=1
+ while(hint<w.en.length-1 && words.some(x=>x.id!==w.id&&x.ja===w.ja&&x.en.length===w.en.length&&x.en.slice(0,hint)===w.en.slice(0,hint)))hint++
+ prompt+='<br><small>'+esc(w.en.slice(0,hint))+'＿'.repeat(w.en.length-hint)+'</small>'
+ }
+ let similar=words.filter(x=>x.pos===w.pos)
+ let candidates=q.bank.filter(x=>x.pos===w.pos)
+ let usable=arr=>new Set(arr.filter(x=>x.en!==w.en&&x.ja!==w.ja).map(x=>rev?x.en:x.ja)).size>=3
+ if(!usable(candidates))candidates=usable(similar)?similar:words
+ let choices=shuffle([...new Set(candidates.filter(x=>x.en!==w.en&&x.ja!==w.ja).map(x=>rev?x.en:x.ja))]).slice(0,3)
  q.opts=shuffle([...choices,ans])
  main.innerHTML=`<section class=pop><div class=row>${mode===8?'実力診断 · ':''}${modes[m]}　${i+1}/${a.length}<b>⚡ ${combo} COMBO</b></div>${bar(i,a.length)}
  <button class=face onclick="${m<2?'flip()':m===5||m===6?'speak()':m===2?'speak()':'void 0'}">${prompt}</button>
@@ -129,7 +138,7 @@ function analysis(){
 function settings(){
  main.innerHTML=`<section>新規目標 <input id=goal type=number min=1 max=2207 value="${opt.goal}" style="width:100px"> 語 / 日
  ${[['dark','ダークモード'],['sound','効果音'],['still','演出をオフ']].map(([k,n])=>'<label><input type=checkbox id="'+k+'" '+(opt[k]?'checked':'')+'>'+n+'</label>').join('')}${btn('保存','prefs()','go')}</section>
- <section><h3>単語の取り込み</h3>初期16語。自分で利用できる表を貼り付けるか、UTF-8のタブ区切りファイルを選択。<p>番号・英語・意味・品詞・派生語・類義語・例文の順。最初の3列が必須。番号は1〜2027、多義語はM1〜M180。例文の空欄は ___ 。</p><a href="https://ukaru-eigo.com/systan-word-list/" target="_blank" rel=noopener>参考の単語表を見る</a><textarea id=data rows=5 placeholder="17　英単語　意味"></textarea><input type=file onchange="readFile(this,false)">${btn('確認して取り込む','ingest()','go')}</section>
+ <section><h3>単語の取り込み</h3>第1〜4章の2,027語を収録。訳は学習用の独自訳です。多義語や例文の追加はここから。自分で利用できる表を貼り付けるか、UTF-8のタブ区切りファイルを選択。<p>番号・英語・意味・品詞・派生語・類義語・例文の順。最初の3列が必須。番号は1〜2027、多義語はM1〜M180。例文の空欄は ___ 。</p><a href="https://ukaru-eigo.com/systan-word-list/" target="_blank" rel=noopener>参考の単語表を見る</a><textarea id=data rows=5 placeholder="17　英単語　意味"></textarea><input type=file onchange="readFile(this,false)">${btn('確認して取り込む','ingest()','go')}</section>
  <section><h3>バックアップ</h3>${btn('JSON保存','backup()')}<label>復元・統合<input type=file accept=".json" onchange="readFile(this,true)"></label></section>
  <section><h3>端末間同期</h3>GitHub の同じアカウントで Gists 読み書き権限だけのトークンを各端末で入力。初回はIDを空にして作成。ほかの端末では表示されたIDを入力。<p>単語・履歴・設定を Secret Gist に保存します。URLを知る人は閲覧可能です。トークンはこのタブのセッション中のみ保持。共有端末では利用しないでください。</p>
  <input id=token type=password placeholder="GitHub token" autocomplete=off><input id=gid placeholder="Gist ID" value="${esc(localStorage.smGid)}">${btn('接続・同期','connect()','go')}${btn('切断','disconnect()')}<p id=msg></p></section>`
