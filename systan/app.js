@@ -51,9 +51,10 @@ function save(e){
 const due=w=>stats[w.id]?.due<=day(),weak=w=>flags[w.id]||stats[w.id]?.miss,master=w=>stats[w.id]?.lv===6
 function streak(){let d=day(),n=0;if(!days[d])d--;while(days[d--])n++;return n}
 function page(i=0){
+ pauseDrill()
  q=null;tab=i;window.speechSynthesis?.cancel()
  $('nav').innerHTML=['ホーム','単語帳','分析','設定'].map((n,j)=>btn(n,'page('+j+')',i===j?'on':'')).join('')
- ;[home,list,analysis,settings][i]();window.scrollTo(0,0)
+ ;[drillHome,list,analysis,settings,home][i]();window.scrollTo(0,0)
 }
 function home(){
  let n=days[day()]?.fresh||0
@@ -129,9 +130,10 @@ function rows(){
  $('#rows').innerHTML=words.filter(w=>(w.id+w.en+w.ja).toLowerCase().includes(term)&&[()=>true,weak,due,w=>!stats[w.id],master][$('#filter').value](w)).map(w=>`<article><div class=row><b>#${w.id}　${esc(w.en)}</b>${btn(flags[w.id]?'★ 苦手解除':'☆ 苦手登録',"star('"+w.id+"')")}</div><details><summary>${esc(w.ja)} · Lv.${stats[w.id]?.lv||0}</summary>${details(w)}<p>${esc(w.phrase)}　次回 ${stats[w.id]?date(stats[w.id].due):'未定'}</p></details></article>`).join('')||'該当なし'
 }
 function analysis(){
+ let attempts=events.filter(e=>Number.isFinite(e.recall)),correct=attempts.filter(e=>e.ok)
  let rate=a=>a.length?Math.round(100*a.filter(e=>e.ok).length/a.length)+'%':'—',n=words.filter(master).length
  main.innerHTML=`<div class=hero>総合正答率　${rate(events)}　最高 ${best} コンボ<h2>${n} 語習得 · ${xp} XP</h2>${[['初学習',events.length],['7日連続',streak()>=7],['20連続正解',best>=20],['Basic Master',words.filter(w=>chapter(w.id)===1&&master(w)).length>=600],['記憶の達人',n>=1000],['全章制覇',n>=2207]].map(([a,b])=>(b?'🏆':'🔒')+a).join('　')}</div>
- <section><h3>章別習得数 / 登録数</h3>${chapters.slice(1).map((c,i)=>{let a=words.filter(w=>chapter(w.id)===i+1),b=a.filter(master).length;return c+'　'+b+' / '+a.length+bar(b,a.length)}).join('')}</section>
+ <section><h3>2秒即答</h3>仕分け正答率 ${rate(attempts.filter(e=>e.phase==="仕分け"))}　正解時の平均 ${correct.length?(correct.reduce((n,e)=>n+e.recall,0)/correct.length/1000).toFixed(2)+"秒":"—"}　1秒以内の正解 ${attempts.length?Math.round(100*correct.filter(e=>e.recall<=1000).length/attempts.length)+"%":"—"}</section><section><h3>章別習得数 / 登録数</h3>${chapters.slice(1).map((c,i)=>{let a=words.filter(w=>chapter(w.id)===i+1),b=a.filter(master).length;return c+'　'+b+' / '+a.length+bar(b,a.length)}).join('')}</section>
  <section><h3>直近7日間</h3>${Array.from({length:7},(_,i)=>{let d=day()-6+i,a=days[d];return date(d)+'　新規 '+(a?.fresh||0)+'語　'+(a?.ok||0)+'/'+(a?.n||0)+'問　'+Math.round((a?.time||0)/60)+'分'+bar(a?.fresh||0,opt.goal)}).join('')}<h3>復習予定</h3>期限到来 ${words.filter(due).length}語　明日 ${words.filter(w=>stats[w.id]?.due===day()+1).length}語</section>
  <section><h3>形式別正答率</h3>${modes.slice(0,8).map((m,i)=>'<div class=row>'+m+'<b>'+rate(events.filter(e=>e.m===i))+'</b></div>').join('')}<h3>ミスが多い単語</h3>${words.filter(w=>stats[w.id]?.bad).sort((a,b)=>stats[b.id].bad-stats[a.id].bad).slice(0,10).map(w=>esc(w.en)+' '+stats[w.id].bad+'回').join('　')||'なし'}</section>`
 }
@@ -187,7 +189,7 @@ async function sync(create=false){
  files=g.files;let incoming={}
  for(let [name,f] of Object.entries(files))if(name.startsWith('systan-')){if(f.truncated)throw Error('同期容量超過');Object.assign(incoming,parse(f.content))}
  Object.assign(db,incoming);localStorage.setItem(key,JSON.stringify(db));rebuild()
- if(!q&&tab!==3)page(tab)
+ if(!q&&!active&&tab===2)page(tab)
  }
  let content=JSON.stringify(db)
  if(new Blob([content]).size>990000)throw Error('同期容量超過')
@@ -201,4 +203,3 @@ async function sync(create=false){
 window.addEventListener('online',()=>sync());setInterval(()=>{if(!document.hidden)sync()},60000)
 rebuild();page();state('端末保存');sync()
 if('serviceWorker' in navigator)navigator.serviceWorker.register('./sw.js')
-
